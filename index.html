@@ -140,6 +140,18 @@
             position: relative;
         }
 
+        /* Chữ gợi ý nhỏ ở góc trên bên trái */
+        .hint-text {
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            font-size: 10px; /* Kích thước nhỏ vừa đủ nhìn */
+            font-family: 'SimSun', system-ui, sans-serif; /* Ép về font cơ bản, dễ nhìn */
+            color: #888; /* Màu xám nhạt để tránh ảnh hưởng cấu trúc tập viết */
+            line-height: 1;
+            z-index: 3;
+        }
+
         /* Tạo đường nét đứt mờ ở giữa ô (Thập tự) cho dòng có chữ */
         .grid-cell-text::before {
             content: '';
@@ -155,12 +167,12 @@
             z-index: 1;
         }
         
-        .grid-cell span {
+        .grid-cell span.main-char {
             position: relative;
             z-index: 2;
         }
 
-        /* Dòng trống để luyện viết (không có chữ, giữ nguyên ô thập tự hoặc ô trống hoàn toàn) */
+        /* Dòng trống để luyện viết (không có chữ, giữ nguyên ô trống hoàn toàn) */
         .grid-line-blank .grid-cell {
             background-color: #fff;
         }
@@ -174,7 +186,7 @@
         }
     </style>
     
-<style>
+    <style>
         @font-face { font-family: 'BaiZhouCaoShu'; src: url('fonts/BaiZhouCaoShuJiaoHan-1.ttf') format('truetype'); font-display: swap; }
         @font-face { font-family: 'BeiShiDaJiaGuWen'; src: url('fonts/BeiShiDaJiaGuWenZiTi-1.ttf') format('truetype'); font-display: swap; }
         @font-face { font-family: 'CaiYunHanMaoBi'; src: url('fonts/CaiYunHanMaoBi-Xing.ttf') format('truetype'); font-display: swap; }
@@ -219,7 +231,7 @@
             </div>
             <div>
                 <label for="font-select">Chọn Font chữ:</label>
-<select id="font-select">
+                <select id="font-select">
                     <option value="'STKaiti', 'SimSun', sans-serif">Mặc định hệ thống (Kaiti/SimSun)</option>
                     
                     <optgroup label="Hành Thư / Thảo Thư / Bút Sắt">
@@ -264,7 +276,7 @@
     </div>
 
     <div class="page-container" id="pdf-content">
-        </div>
+    </div>
 
     <script>
         function generateGrid() {
@@ -288,7 +300,6 @@
             let processingRows = [];
 
             inputLines.forEach(line => {
-                // Loại bỏ khoảng trắng thừa nếu cần, hoặc giữ nguyên ô trống cho khoảng trắng
                 const chars = Array.from(line.trim());
                 if (chars.length === 0) return; // Bỏ qua dòng trống liên tiếp
 
@@ -299,12 +310,10 @@
                 }
             });
 
-            // Chiều cao gần đúng của một cặp dòng (chữ + trống) tính bằng pixel (khoảng 70-110px tùy cỡ chữ)
-            // Ta sẽ tính toán số lượng hàng tối đa có thể nhét vừa 1 trang A4 một cách linh hoạt
             let currentPage = createNewPage(container);
             let currentWorkspace = currentPage.querySelector('.workspace');
             
-            // Chiều cao tối đa của vùng workspace trong trang A4 (khoảng 256mm quy đổi ra pixel ~ 960px)
+            // Chiều cao tối đa của vùng workspace trong trang A4
             const maxWorkspaceHeight = 940; 
 
             processingRows.forEach((rowChars) => {
@@ -312,14 +321,23 @@
                 const rowPair = document.createElement('div');
                 rowPair.className = 'grid-row-pair';
 
-                // 1. Tạo dòng chứa chữ
+                // 1. Tạo dòng chứa chữ mẫu
                 const textLine = document.createElement('div');
                 textLine.className = 'grid-line grid-line-text';
                 for (let i = 0; i < gridSize; i++) {
                     const cell = document.createElement('div');
                     cell.className = 'grid-cell grid-cell-text';
+                    
                     if (rowChars[i]) {
+                        // Thêm chữ nhỏ gợi ý ở góc trái trên (Luôn dùng font cơ bản)
+                        const hint = document.createElement('div');
+                        hint.className = 'hint-text';
+                        hint.innerText = rowChars[i];
+                        cell.appendChild(hint);
+
+                        // Chữ hiển thị chính (Thay đổi font theo tùy chọn)
                         const span = document.createElement('span');
+                        span.className = 'main-char';
                         span.innerText = rowChars[i];
                         cell.appendChild(span);
                     }
@@ -342,7 +360,6 @@
 
                 // Kiểm tra xem có bị tràn trang A4 hiện tại chưa
                 if (currentWorkspace.offsetHeight > maxWorkspaceHeight) {
-                    // Nếu tràn, xóa hàng vừa thêm, tạo trang mới và chuyển hàng đó sang trang mới
                     currentWorkspace.removeChild(rowPair);
                     currentPage = createNewPage(container);
                     currentWorkspace = currentPage.querySelector('.workspace');
@@ -363,7 +380,6 @@
             return page;
         }
 
-        // Xuất PDF chuẩn kích thước A4 sử dụng thư viện html2pdf
         function exportPDF() {
             const element = document.getElementById('pdf-content');
             if (!element.querySelector('.a4-page')) {
@@ -375,15 +391,13 @@
                 margin:       0,
                 filename:     'tap_viet_tieng_trung.pdf',
                 image:        { type: 'jpeg', quality: 0.98 },
-                html2canvas:  { scale: 2, useCORS: true }, // scale 2 để nét chữ và ô lưới sắc nét hơn
+                html2canvas:  { scale: 2, useCORS: true }, 
                 jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
             };
 
-            // Thực thi tạo và tải xuống file PDF
             html2pdf().set(opt).from(element).save();
         }
 
-        // Tự động chạy lần đầu khi load trang
         window.onload = function() {
             generateGrid();
         };
