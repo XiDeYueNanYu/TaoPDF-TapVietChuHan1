@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tạo Tập Viết Tiếng Trung Ô Ô Chữ (A4)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --grid-size: 14; /* Số ô mặc định trên 1 dòng */
+            --font-size: 24px;
+            --font-family: 'STKaiti', 'SimSun', sans-serif;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Vùng điều khiển không in ra khi xuất PDF */
+        #controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 800px;
+            box-sizing: border-box;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        textarea, select, input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        #download-btn {
+            background: #28a745;
+        }
+
+        #download-btn:hover {
+            background: #218838;
+        }
+
+        /* Khung mô phỏng Giấy A4 tiêu chuẩn */
+        .page-container {
+            background: #666;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .a4-page {
+            width: 210mm;
+            height: 296mm; /* Trừ hao một chút để không bị nhảy trang thừa */
+            background: white;
+            padding: 20mm 15mm;
+            box-sizing: border-box;
+            position: relative;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Grid chứa các dòng chữ */
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 0px; /* Liền kề hoặc có khoảng cách tùy ý */
+        }
+
+        /* Một dòng (bao gồm cả dòng chữ và dòng trống phía dưới) */
+        .grid-row-pair {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 10px; /* Khoảng cách giữa các cặp dòng */
+            page-break-inside: avoid;
+        }
+
+        /* Grid ô vuông cho từng dòng đơn lẻ */
+        .grid-line {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-size), 1fr);
+            width: 100%;
+        }
+
+        /* Định dạng từng ô vuông viết chữ */
+        .grid-cell {
+            aspect-ratio: 1 / 1;
+            border: 1px solid #ff9999; /* Màu đỏ nhạt kiểu vở tập viết */
+            margin-right: -1px;
+            margin-bottom: -1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--font-size);
+            font-family: var(--font-family);
+            color: #333;
+            position: relative;
+        }
+
+        /* Tạo đường nét đứt mờ ở giữa ô (Thập tự) cho dòng có chữ */
+        .grid-cell-text::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(to right, rgba(255,153,153,0.3) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,153,153,0.3) 1px, transparent 1px);
+            background-position: center;
+            background-size: 100% 100%;
+            top: 0; left: 0;
+            z-index: 1;
+        }
+        
+        .grid-cell span {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Dòng trống để luyện viết (không có chữ, giữ nguyên ô thập tự hoặc ô trống hoàn toàn) */
+        .grid-line-blank .grid-cell {
+            background-color: #fff;
+        }
+
+        /* CSS phục vụ lúc in/xuất PDF ẩn bộ điều khiển */
+        @media print {
+            body { background: white; padding: 0; }
+            #controls { display: none; }
+            .page-container { background: transparent; padding: 0; }
+            .a4-page { box-shadow: none; margin: 0; page-break-after: always; }
+        }
+    </style>
+    
+<style>
+        @font-face { font-family: 'BaiZhouCaoShu'; src: url('fonts/BaiZhouCaoShuJiaoHan-1.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'BeiShiDaJiaGuWen'; src: url('fonts/BeiShiDaJiaGuWenZiTi-1.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'CaiYunHanMaoBi'; src: url('fonts/CaiYunHanMaoBi-Xing.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'DanZhaiCaoShu'; src: url('fonts/DanZhaiCaoShuZiTi-1.ttc') format('collection'); font-display: swap; }
+        @font-face { font-family: 'FangYuanTaiJiCaoShu'; src: url('fonts/FangYuanTaiJiCaoShu-2.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'FZJiaGW'; src: url('fonts/FZJiaGW-2.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'HYZhiHaoTianGong'; src: url('fonts/HYZhiHaoTianGongZhuanF-2.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'JinMeiCaoXingShu'; src: url('fonts/JinMeiCaoXingShu-1.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'ShunjuTsu'; src: url('fonts/Shunju-tsu-kyoiku-2.otf') format('opentype'); font-display: swap; }
+        @font-face { font-family: 'ZhongQiLiuJiang'; src: url('fonts/ZhongQiLiuJiangYingBiCaoTi-2.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'YuYouRen'; src: url('fonts/于右任标准草书.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'BoYangCaoShu'; src: url('fonts/博洋草书7000.TTF') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'SunGuoTing'; src: url('fonts/孙过庭书谱体.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'SuShiXingShu'; src: url('fonts/方正苏轼行书简繁.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'HanYiZhuanShu'; src: url('fonts/汉仪篆书繁.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'ShaMengHai'; src: url('fonts/沙孟海书法字体.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'WangXiZhi'; src: url('fonts/王羲之草书.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'JiaGuWen'; src: url('fonts/甲骨文.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'ZhangCao'; src: url('fonts/章草.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'ZhuanShuZiDian'; src: url('fonts/篆书字典.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'MiFu'; src: url('fonts/米芾书法字体.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'MaoZeDong'; src: url('fonts/草檀斋毛泽东字体.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'ZhongQiLiuJiangYingBi'; src: url('fonts/钟齐流江硬笔草体.ttf') format('truetype'); font-display: swap; }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <div class="form-group">
+            <label for="text-input">Nhập văn bản tiếng Trung (Hỗ trợ xuống dòng bằng Enter):</label>
+            <textarea id="text-input" rows="5" placeholder="输入你想練習 BaN Pi 的漢字...">天地玄黄 宇宙洪荒&#10;寒来暑往 秋收冬藏</textarea>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px;">
+            <div>
+                <label for="grid-size-input">Số chữ trên 1 dòng:</label>
+                <input type="number" id="grid-size-input" value="14" min="8" max="25">
+            </div>
+            <div>
+                <label for="font-size-input">Kích thước chữ (px):</label>
+                <input type="number" id="font-size-input" value="28" min="16" max="60">
+            </div>
+            <div>
+                <label for="font-select">Chọn Font chữ:</label>
+<select id="font-select">
+                    <option value="'STKaiti', 'SimSun', sans-serif">Mặc định hệ thống (Kaiti/SimSun)</option>
+                    
+                    <optgroup label="Hành Thư / Thảo Thư / Bút Sắt">
+                        <option value="'BaiZhouCaoShu', sans-serif">BaiZhou Thảo Thư Giao Hàn</option>
+                        <option value="'CaiYunHanMaoBi', sans-serif">Cải Vân Hán Mao Bút - Hành</option>
+                        <option value="'DanZhaiCaoShu', sans-serif">Đan Trai Thảo Thư</option>
+                        <option value="'FangYuanTaiJiCaoShu', sans-serif">Phương Viên Thái Cực Thảo Thư</option>
+                        <option value="'JinMeiCaoXingShu', sans-serif">Kim Mai Thảo Hành Thư</option>
+                        <option value="'ZhongQiLiuJiang', sans-serif">Chung Tề Lưu Giang Ngạnh Bút Thảo (2)</option>
+                        <option value="'ZhongQiLiuJiangYingBi', sans-serif">Chung Tề Lưu Giang Ngạnh Bút Thảo</option>
+                        <option value="'YuYouRen', sans-serif">Vu Hữu Nhiệm Chuẩn Thảo Thư</option>
+                        <option value="'BoYangCaoShu', sans-serif">Bác Kính Thảo Thư 7000</option>
+                        <option value="'SunGuoTing', sans-serif">Tôn Quá Đình Thư Phổ Thể</option>
+                        <option value="'SuShiXingShu', sans-serif">Phương Chính Tô Thức Hành Thư</option>
+                        <option value="'ShaMengHai', sans-serif">Sa Mạnh Hải Thư Pháp</option>
+                        <option value="'WangXiZhi', sans-serif">Vương Hy Chi Thảo Thư</option>
+                        <option value="'ZhangCao', sans-serif">Chương Thảo</option>
+                        <option value="'MiFu', sans-serif">Mễ Phất Thư Pháp</option>
+                        <option value="'MaoZeDong', sans-serif">Thảo Đàn Trai Mao Trạch Đông Thể</option>
+                    </optgroup>
+
+                    <optgroup label="Triện Thư / Giáp Cốt Văn / Cổ Văn">
+                        <option value="'BeiShiDaJiaGuWen', sans-serif">Bắc Sư Đại Giáp Cốt Bản</option>
+                        <option value="'FZJiaGW', sans-serif">Phương Chính Giáp Cốt Văn</option>
+                        <option value="'HYZhiHaoTianGong', sans-serif">Hán Nghi Triết Hào Thiên Công Triện</option>
+                        <option value="'HanYiZhuanShu', sans-serif">Hán Nghi Triện Thư Phồn</option>
+                        <option value="'JiaGuWen', sans-serif">Giáp Cốt Văn</option>
+                        <option value="'ZhuanShuZiDian', sans-serif">Triện Thư Tự Điển</option>
+                    </optgroup>
+
+                    <optgroup label="Font khác">
+                        <option value="'ShunjuTsu', sans-serif">Shunju-tsu-kyoiku (Font Nhật)</option>
+                    </optgroup>
+                </select>
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button id="generate-btn" onclick="generateGrid()">Tạo Ô Tập Viết</button>
+            <button id="download-btn" onclick="exportPDF()">Xuất file PDF</button>
+        </div>
+    </div>
+
+    <div class="page-container" id="pdf-content">
+        </div>
+
+    <script>
+        function generateGrid() {
+            const textInput = document.getElementById('text-input').value;
+            const gridSize = parseInt(document.getElementById('grid-size-input').value) || 14;
+            const fontSize = parseInt(document.getElementById('font-size-input').value) || 28;
+            const fontFamily = document.getElementById('font-select').value;
+
+            // Cập nhật các biến CSS biến động
+            document.documentElement.style.setProperty('--grid-size', gridSize);
+            document.documentElement.style.setProperty('--font-size', fontSize + 'px');
+            document.documentElement.style.setProperty('--font-family', fontFamily);
+
+            const container = document.getElementById('pdf-content');
+            container.innerHTML = ''; // Xóa dữ liệu cũ
+
+            // Tách văn bản theo hàng do người dùng chủ động xuống dòng (Enter)
+            const inputLines = textInput.split('\n');
+            
+            // Mảng chứa các ký tự đã được phân rã theo cấu trúc dòng mong muốn
+            let processingRows = [];
+
+            inputLines.forEach(line => {
+                // Loại bỏ khoảng trắng thừa nếu cần, hoặc giữ nguyên ô trống cho khoảng trắng
+                const chars = Array.from(line.trim());
+                if (chars.length === 0) return; // Bỏ qua dòng trống liên tiếp
+
+                // Cắt nhỏ chuỗi ký tự theo "số chữ trên 1 dòng" tối đa
+                for (let i = 0; i < chars.length; i += gridSize) {
+                    const chunk = chars.slice(i, i + gridSize);
+                    processingRows.push(chunk);
+                }
+            });
+
+            // Chiều cao gần đúng của một cặp dòng (chữ + trống) tính bằng pixel (khoảng 70-110px tùy cỡ chữ)
+            // Ta sẽ tính toán số lượng hàng tối đa có thể nhét vừa 1 trang A4 một cách linh hoạt
+            let currentPage = createNewPage(container);
+            let currentWorkspace = currentPage.querySelector('.workspace');
+            
+            // Chiều cao tối đa của vùng workspace trong trang A4 (khoảng 256mm quy đổi ra pixel ~ 960px)
+            const maxWorkspaceHeight = 940; 
+
+            processingRows.forEach((rowChars) => {
+                // Tạo cụm: 1 Dòng chữ + 1 Dòng trống liền kề
+                const rowPair = document.createElement('div');
+                rowPair.className = 'grid-row-pair';
+
+                // 1. Tạo dòng chứa chữ
+                const textLine = document.createElement('div');
+                textLine.className = 'grid-line grid-line-text';
+                for (let i = 0; i < gridSize; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell grid-cell-text';
+                    if (rowChars[i]) {
+                        const span = document.createElement('span');
+                        span.innerText = rowChars[i];
+                        cell.appendChild(span);
+                    }
+                    textLine.appendChild(cell);
+                }
+                rowPair.appendChild(textLine);
+
+                // 2. Tạo dòng trống ngay phía dưới để luyện viết lại
+                const blankLine = document.createElement('div');
+                blankLine.className = 'grid-line grid-line-blank';
+                for (let i = 0; i < gridSize; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    blankLine.appendChild(cell);
+                }
+                rowPair.appendChild(blankLine);
+
+                // Thử add tạm vào trang hiện tại để đo chiều cao
+                currentWorkspace.appendChild(rowPair);
+
+                // Kiểm tra xem có bị tràn trang A4 hiện tại chưa
+                if (currentWorkspace.offsetHeight > maxWorkspaceHeight) {
+                    // Nếu tràn, xóa hàng vừa thêm, tạo trang mới và chuyển hàng đó sang trang mới
+                    currentWorkspace.removeChild(rowPair);
+                    currentPage = createNewPage(container);
+                    currentWorkspace = currentPage.querySelector('.workspace');
+                    currentWorkspace.appendChild(rowPair);
+                }
+            });
+        }
+
+        function createNewPage(container) {
+            const page = document.createElement('div');
+            page.className = 'a4-page';
+            
+            const workspace = document.createElement('div');
+            workspace.className = 'workspace';
+            
+            page.appendChild(workspace);
+            container.appendChild(page);
+            return page;
+        }
+
+        // Xuất PDF chuẩn kích thước A4 sử dụng thư viện html2pdf
+        function exportPDF() {
+            const element = document.getElementById('pdf-content');
+            if (!element.querySelector('.a4-page')) {
+                alert('Vui lòng nhấn nút "Tạo Ô Tập Viết" trước khi xuất PDF!');
+                return;
+            }
+
+            const opt = {
+                margin:       0,
+                filename:     'tap_viet_tieng_trung.pdf',
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true }, // scale 2 để nét chữ và ô lưới sắc nét hơn
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            // Thực thi tạo và tải xuống file PDF
+            html2pdf().set(opt).from(element).save();
+        }
+
+        // Tự động chạy lần đầu khi load trang
+        window.onload = function() {
+            generateGrid();
+        };
+    </script>
+</body>
+</html>
